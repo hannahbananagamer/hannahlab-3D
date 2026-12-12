@@ -1,0 +1,1206 @@
+<!DOCTYPE html>
+<html lang="es" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HannahLab 3D — Explorador de Mutaciones y Estructuras Proteicas</title>
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Plus Jakarta Sans"', 'system-ui', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace'],
+          },
+          colors: {
+            obsidian: '#09090b',
+            surface: '#111113',
+            elevated: '#18181b',
+            pinkpastel: '#f9a8d4',
+            pinkbright: '#f472b6',
+            pinksoft: '#fbcfe8',
+            pinkdeep: '#db2777',
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- Google Fonts: Plus Jakarta Sans & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- 3Dmol.js CDN -->
+  <script src="https://3Dmol.org/build/3Dmol-min.js"></script>
+
+  <style>
+    :root {
+      color-scheme: dark;
+    }
+
+    body {
+      background-color: #09090b;
+      color: #f4f4f5;
+      font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+      overflow-x: hidden;
+    }
+
+    /* Subtle pastel pink ambient glow */
+    .pink-glow {
+      box-shadow: 0 0 35px -10px rgba(244, 114, 182, 0.25);
+    }
+
+    .pink-border-glow {
+      border-color: rgba(249, 168, 212, 0.35);
+      box-shadow: 0 0 24px -12px rgba(244, 114, 182, 0.35);
+    }
+
+    /* Custom scrollbar */
+    ::-webkit-scrollbar {
+      width: 7px;
+      height: 7px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #111113;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(249, 168, 212, 0.28);
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(244, 114, 182, 0.5);
+    }
+
+    #viewer-3d-wrapper {
+      position: relative;
+      width: 100%;
+      height: 480px;
+      background: radial-gradient(circle at 50% 35%, #1d141b 0%, #09090b 78%);
+      border-radius: 0.75rem;
+      overflow: hidden;
+    }
+
+    @media (min-width: 1024px) {
+      #viewer-3d-wrapper {
+        height: 540px;
+      }
+    }
+
+    #viewer-3d canvas {
+      outline: none;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col bg-obsidian text-zinc-100 antialiased selection:bg-pinkpastel selection:text-zinc-950">
+
+  <!-- Top Navigation Header -->
+  <header class="sticky top-0 z-40 border-b border-pinkpastel/20 bg-obsidian/85 backdrop-blur-md">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-pinksoft via-pinkpastel to-pinkbright flex items-center justify-center text-zinc-950 font-extrabold shadow-md shadow-pinkbright/25 shrink-0">
+          <!-- Custom SVG Molecular Helix Emblem -->
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M7 3c0 5 10 5 10 10s-10 5-10 11" />
+            <path d="M17 3c0 5-10 5-10 10s10 5 10 11" />
+            <line x1="8.5" y1="6.5" x2="15.5" y2="6.5" />
+            <line x1="9" y1="13" x2="15" y2="13" />
+            <line x1="8.5" y1="19.5" x2="15.5" y2="19.5" />
+          </svg>
+        </div>
+        <div class="truncate">
+          <div class="flex items-center gap-2">
+            <span class="text-lg sm:text-xl font-extrabold tracking-tight text-white">HannahLab <span class="text-pinkpastel">3D</span></span>
+            <span class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-mono font-medium bg-pinkpastel/15 text-pinksoft border border-pinkpastel/30">
+              UniProt + AlphaFold/PDB
+            </span>
+          </div>
+          <p class="text-xs text-zinc-400 truncate">Análisis estructural y clínico de mutaciones proteicas en tiempo real</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 shrink-0">
+        <button
+          id="open-rec-drawer-btn"
+          type="button"
+          class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-elevated hover:bg-zinc-800 text-pinksoft border border-pinkpastel/30 transition cursor-pointer"
+        >
+          <svg class="w-4 h-4 text-pinkpastel" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="10" />
+            <path d="M12 16v-4" />
+            <path d="M12 8h.01" />
+          </svg>
+          <span>Guía 3D</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+    <!-- Search & Quick Selection Card -->
+    <section class="bg-surface border border-pinkpastel/25 rounded-2xl p-4 sm:p-6 pink-glow space-y-4">
+      <div class="flex flex-col lg:flex-row lg:items-end gap-4">
+        <!-- UniProt ID Input -->
+        <div class="flex-1 space-y-1.5">
+          <label for="uniprot-input" class="block text-xs font-semibold uppercase tracking-wider text-pinkpastel">
+            Código UniProt de la proteína
+          </label>
+          <div class="relative flex items-center">
+            <input
+              id="uniprot-input"
+              type="text"
+              value="P01116"
+              placeholder="Ej: P01116, P04637, P69905..."
+              class="w-full bg-obsidian border border-zinc-800 focus:border-pinkbright focus:ring-2 focus:ring-pinkpastel/25 rounded-xl px-4 py-2.5 font-mono text-sm text-white placeholder-zinc-500 outline-none transition"
+            />
+          </div>
+        </div>
+
+        <!-- Mutation / Position Filter Input -->
+        <div class="flex-1 space-y-1.5">
+          <label for="mutation-filter-input" class="block text-xs font-semibold uppercase tracking-wider text-zinc-400">
+            Filtrar por mutación o posición (opcional)
+          </label>
+          <input
+            id="mutation-filter-input"
+            type="text"
+            placeholder="Ej: G12D, 12, Arg, cancer, gain of function..."
+            class="w-full bg-obsidian border border-zinc-800 focus:border-pinkpastel focus:ring-2 focus:ring-pinkpastel/20 rounded-xl px-4 py-2.5 text-sm text-white placeholder-zinc-500 outline-none transition"
+          />
+        </div>
+
+        <!-- Submit Button -->
+        <div class="flex items-center gap-2 shrink-0">
+          <button
+            id="analyze-btn"
+            type="button"
+            class="w-full lg:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl text-sm font-bold bg-gradient-to-r from-pinkpastel via-pinkbright to-pinkdeep text-zinc-950 hover:brightness-110 active:scale-[0.99] transition shadow-lg shadow-pinkbright/25 cursor-pointer"
+          >
+            <svg id="analyze-spinner" class="hidden animate-spin w-4 h-4 text-zinc-950" viewBox="0 0 24 24" fill="none">
+              <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" />
+              <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z" />
+            </svg>
+            <span>Explorar en 3D</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Quick-select presets + Disease-only toggle -->
+      <div class="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-zinc-800/80">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="text-xs text-zinc-400 font-medium mr-1">Proteínas rápidas:</span>
+          <button type="button" data-uniprot="P01116" class="preset-btn px-3 py-1 rounded-lg text-xs font-mono bg-elevated hover:bg-pinkpastel/15 text-zinc-200 hover:text-pinksoft border border-zinc-800 hover:border-pinkpastel/40 transition cursor-pointer">
+            P01116 · KRAS
+          </button>
+          <button type="button" data-uniprot="P04637" class="preset-btn px-3 py-1 rounded-lg text-xs font-mono bg-elevated hover:bg-pinkpastel/15 text-zinc-200 hover:text-pinksoft border border-zinc-800 hover:border-pinkpastel/40 transition cursor-pointer">
+            P04637 · p53 (TP53)
+          </button>
+          <button type="button" data-uniprot="P69905" class="preset-btn px-3 py-1 rounded-lg text-xs font-mono bg-elevated hover:bg-pinkpastel/15 text-zinc-200 hover:text-pinksoft border border-zinc-800 hover:border-pinkpastel/40 transition cursor-pointer">
+            P69905 · HBA1
+          </button>
+          <button type="button" data-uniprot="P38398" class="preset-btn px-3 py-1 rounded-lg text-xs font-mono bg-elevated hover:bg-pinkpastel/15 text-zinc-200 hover:text-pinksoft border border-zinc-800 hover:border-pinkpastel/40 transition cursor-pointer">
+            P38398 · BRCA1
+          </button>
+          <button type="button" data-uniprot="P00533" class="preset-btn px-3 py-1 rounded-lg text-xs font-mono bg-elevated hover:bg-pinkpastel/15 text-zinc-200 hover:text-pinksoft border border-zinc-800 hover:border-pinkpastel/40 transition cursor-pointer">
+            P00533 · EGFR
+          </button>
+        </div>
+
+        <label class="inline-flex items-center gap-2 text-xs text-zinc-300 cursor-pointer select-none">
+          <input id="only-disease-checkbox" type="checkbox" class="rounded accent-pinkbright bg-obsidian border-zinc-700 cursor-pointer" />
+          <span>Solo mutaciones con asociación clínica / enfermedad</span>
+        </label>
+      </div>
+
+      <!-- Status / Error Banner -->
+      <div id="status-banner" class="hidden rounded-xl px-4 py-3 text-xs sm:text-sm border"></div>
+    </section>
+
+    <!-- Protein Metadata Summary Strip -->
+    <section id="protein-summary-card" class="hidden bg-surface border border-zinc-800/90 rounded-2xl p-4 sm:p-5">
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="space-y-1">
+          <p class="text-[11px] uppercase tracking-wider text-zinc-400">Proteína &amp; Gen</p>
+          <h1 id="meta-protein-name" class="text-base sm:text-lg font-bold text-white leading-snug">—</h1>
+          <p id="meta-gene-acc" class="text-xs font-mono text-pinkpastel">—</p>
+        </div>
+        <div class="space-y-1">
+          <p class="text-[11px] uppercase tracking-wider text-zinc-400">Organismo &amp; Longitud</p>
+          <p id="meta-organism" class="text-sm font-semibold text-zinc-200 italic">—</p>
+          <p id="meta-length" class="text-xs font-mono text-zinc-400">—</p>
+        </div>
+        <div class="space-y-1">
+          <p class="text-[11px] uppercase tracking-wider text-zinc-400">Modelo Estructural 3D</p>
+          <p id="meta-structure-source" class="text-sm font-semibold text-pinksoft">—</p>
+          <p id="meta-structure-detail" class="text-xs font-mono text-zinc-400 truncate">—</p>
+        </div>
+        <div class="space-y-1">
+          <p class="text-[11px] uppercase tracking-wider text-zinc-400">Variantes y Sitios Activos</p>
+          <p id="meta-variants-count" class="text-sm font-semibold text-white">—</p>
+          <p id="meta-active-sites-count" class="text-xs font-mono text-cyan-300">—</p>
+        </div>
+      </div>
+
+      <!-- Associated UniProt Diseases strip -->
+      <div id="meta-diseases-container" class="hidden mt-4 pt-3 border-t border-zinc-800/80 flex flex-wrap items-center gap-2">
+        <span class="text-xs font-semibold text-pinkpastel">Enfermedades asociadas (UniProt):</span>
+        <div id="meta-diseases-list" class="flex flex-wrap gap-1.5"></div>
+      </div>
+    </section>
+
+    <!-- Main 2-Column Interactive Grid: Left = Mutation Comparison, Right = 3D Viewer -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+      <!-- Left Column: Selected Mutation Inspector & Comparison Table (5 cols) -->
+      <section class="lg:col-span-5 bg-surface border border-zinc-800/90 rounded-2xl p-4 sm:p-5 space-y-4">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <h2 class="text-base font-bold text-white flex items-center gap-2">
+              <span class="w-2.5 h-2.5 rounded-full bg-pinkbright inline-block"></span>
+              Comparación de Mutaciones
+            </h2>
+            <p class="text-xs text-zinc-400">Tocá una mutación para enfocarla en 3D y ver el cambio químico</p>
+          </div>
+          <span id="filtered-count-badge" class="px-2.5 py-1 rounded-lg text-xs font-mono bg-elevated text-pinkpastel border border-pinkpastel/25">
+            0 mut.
+          </span>
+        </div>
+
+        <!-- Active Selected Mutation Spotlight Card -->
+        <div id="selected-mutation-card" class="bg-obsidian border pink-border-glow rounded-xl p-4 space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-[11px] font-mono uppercase tracking-wider text-pinkpastel">Residuo enfocado en 3D</span>
+            <span id="spotlight-clinical-badge" class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-zinc-800 text-zinc-300 border border-zinc-700">
+              Sin selección
+            </span>
+          </div>
+
+          <!-- Wild-Type vs Mutant Amino Acid Comparison -->
+          <div id="spotlight-comparison" class="grid grid-cols-3 items-center gap-2 text-center py-1">
+            <div class="bg-elevated/90 border border-zinc-800 rounded-xl p-2.5">
+              <p class="text-[10px] uppercase tracking-wider text-zinc-400">Original (WT)</p>
+              <p id="spotlight-wt" class="text-lg font-mono font-bold text-white mt-0.5">—</p>
+              <p id="spotlight-wt-prop" class="text-[11px] text-zinc-400 truncate">—</p>
+            </div>
+
+            <div class="flex flex-col items-center justify-center">
+              <span class="text-xs font-mono font-bold text-pinkpastel bg-pinkpastel/10 border border-pinkpastel/30 px-2.5 py-1 rounded-lg">
+                Pos <span id="spotlight-pos">—</span>
+              </span>
+              <svg class="w-5 h-5 text-pinkbright my-1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                <path d="M5 12h14" />
+                <path d="m13 6 6 6-6 6" />
+              </svg>
+              <span id="spotlight-notation" class="text-xs font-mono font-semibold text-pinksoft">—</span>
+            </div>
+
+            <div class="bg-pinkpastel/10 border border-pinkpastel/35 rounded-xl p-2.5">
+              <p class="text-[10px] uppercase tracking-wider text-pinksoft">Reemplazo (Mut)</p>
+              <p id="spotlight-mut" class="text-lg font-mono font-bold text-pinkpastel mt-0.5">—</p>
+              <p id="spotlight-mut-prop" class="text-[11px] text-pinksoft/80 truncate">—</p>
+            </div>
+          </div>
+
+          <!-- Functional / Clinical Notes -->
+          <div class="bg-elevated/60 rounded-xl p-3 border border-zinc-800/80 space-y-1">
+            <p class="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">Efecto funcional / Asociación clínica</p>
+            <p id="spotlight-desc" class="text-xs sm:text-sm text-zinc-200 leading-relaxed">
+              Cargá una proteína y seleccioná cualquier mutación de la lista para inspeccionar su impacto.
+            </p>
+          </div>
+        </div>
+
+        <!-- Scrollable Mutation List -->
+        <div id="mutations-list" class="space-y-2 max-h-[430px] overflow-y-auto pr-1">
+          <div class="text-center py-10 text-xs text-zinc-500">
+            Esperando datos de mutaciones...
+          </div>
+        </div>
+      </section>
+
+      <!-- Right Column: Interactive 3D Structure Viewer (7 cols) -->
+      <section class="lg:col-span-7 bg-surface border border-zinc-800/90 rounded-2xl p-4 sm:p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-base font-bold text-white flex items-center gap-2">
+              <span class="w-2.5 h-2.5 rounded-full bg-pinkpastel inline-block"></span>
+              Visor Estructural 3D
+            </h2>
+            <p id="viewer-subtitle" class="text-xs text-zinc-400">Arrastrá para rotar · Rueda para zoom · Clic derecho para mover</p>
+          </div>
+
+          <!-- Quick Action Buttons -->
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button id="btn-reset-view" type="button" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-elevated hover:bg-zinc-800 text-zinc-200 border border-zinc-700 transition cursor-pointer">
+              Resetear vista
+            </button>
+            <button id="btn-toggle-spin" type="button" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-elevated hover:bg-zinc-800 text-pinksoft border border-pinkpastel/30 transition cursor-pointer">
+              Rotar: OFF
+            </button>
+            <button id="btn-snapshot" type="button" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-pinkpastel/15 hover:bg-pinkpastel/25 text-pinksoft border border-pinkpastel/40 transition cursor-pointer">
+              Guardar PNG
+            </button>
+          </div>
+        </div>
+
+        <!-- 3D Display Controls Bar -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 bg-obsidian border border-zinc-800/90 rounded-xl p-3">
+          <!-- Representation Style -->
+          <div class="space-y-1">
+            <label for="rep-style-select" class="block text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+              Estilo de estructura
+            </label>
+            <select id="rep-style-select" class="w-full bg-elevated border border-zinc-700 rounded-lg px-2.5 py-1.5 text-xs text-white outline-none focus:border-pinkpastel cursor-pointer">
+              <option value="cartoon" selected>Cartoon (Cintas / Hélices)</option>
+              <option value="surface">Superficie molecular</option>
+              <option value="stick">Varillas (Sticks)</option>
+              <option value="sphere">Esferas (CPK / Átomos)</option>
+            </select>
+          </div>
+
+          <!-- Active Sites Toggle -->
+          <div class="flex items-center justify-between sm:justify-center sm:flex-col sm:items-start gap-1 px-1">
+            <span class="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">Sitios activos</span>
+            <label class="inline-flex items-center gap-2 text-xs text-cyan-300 cursor-pointer select-none">
+              <input id="toggle-active-sites" type="checkbox" checked class="rounded accent-cyan-400 cursor-pointer" />
+              <span>Resaltar en cian</span>
+            </label>
+          </div>
+
+          <!-- Neighbor Contacts Toggle -->
+          <div class="flex items-center justify-between sm:justify-center sm:flex-col sm:items-start gap-1 px-1">
+            <span class="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">Entorno cercano</span>
+            <label class="inline-flex items-center gap-2 text-xs text-pinksoft cursor-pointer select-none">
+              <input id="toggle-neighbors" type="checkbox" checked class="rounded accent-pinkbright cursor-pointer" />
+              <span>Residuos &le; 5 Å</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- 3D Canvas Container -->
+        <div id="viewer-3d-wrapper" class="border border-pinkpastel/20">
+          <div id="viewer-3d" class="w-full h-full"></div>
+
+          <!-- Floating Legend -->
+          <div class="pointer-events-none absolute bottom-3 left-3 z-10 flex flex-wrap items-center gap-2 bg-obsidian/85 backdrop-blur-md border border-zinc-800 rounded-xl px-3 py-2 text-[11px]">
+            <span class="inline-flex items-center gap-1.5 text-zinc-200">
+              <span class="w-2.5 h-2.5 rounded-full bg-pinkbright inline-block"></span>
+              Mutación seleccionada
+            </span>
+            <span class="inline-flex items-center gap-1.5 text-pinksoft/80">
+              <span class="w-2.5 h-2.5 rounded-full bg-pinkpastel/50 inline-block"></span>
+              Entorno &le; 5 Å
+            </span>
+            <span class="inline-flex items-center gap-1.5 text-cyan-300">
+              <span class="w-2.5 h-2.5 rounded-full bg-cyan-400 inline-block"></span>
+              Sitio activo
+            </span>
+          </div>
+        </div>
+
+        <!-- Nearby Residues / Contacts Readout -->
+        <div class="bg-obsidian border border-zinc-800/90 rounded-xl p-3.5 space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold text-pinkpastel">Vecindario estructural (&le; 5 Å alrededor de la mutación)</span>
+            <span id="neighbors-count" class="text-xs font-mono text-zinc-400">0 residuos</span>
+          </div>
+          <div id="neighbors-list" class="flex flex-wrap gap-1.5 text-xs font-mono text-zinc-300">
+            <span class="text-zinc-500 font-sans">Seleccioná una mutación para ver los residuos cercanos en la estructura 3D.</span>
+          </div>
+        </div>
+      </section>
+
+    </div>
+  </main>
+
+  <!-- Slide-Over Drawer: Recommendations for 3D Mutation Analysis -->
+  <div id="rec-drawer-backdrop" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex justify-end">
+    <aside id="rec-drawer-panel" class="w-full max-w-lg bg-surface border-l border-pinkpastel/30 h-full overflow-y-auto p-6 flex flex-col justify-between space-y-6">
+      <div class="space-y-5">
+        <div class="flex items-start justify-between gap-3 border-b border-zinc-800 pb-4">
+          <div>
+            <span class="text-[11px] font-mono uppercase tracking-wider text-pinkpastel">Bioquímica Estructural &amp; Portfolio</span>
+            <h2 class="text-lg font-extrabold text-white mt-0.5">Recomendaciones para el Análisis 3D de Mutaciones</h2>
+          </div>
+          <button id="close-rec-drawer-btn" type="button" class="p-2 rounded-xl bg-elevated hover:bg-zinc-800 text-zinc-300 hover:text-white transition cursor-pointer" aria-label="Cerrar guía">
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M18 6 6 18" />
+              <path d="m6 6 12 12" />
+            </svg>
+          </button>
+        </div>
+
+        <div class="space-y-4 text-sm text-zinc-300 leading-relaxed">
+          <div class="bg-elevated/80 border border-pinkpastel/20 rounded-xl p-4 space-y-1.5">
+            <h3 class="font-bold text-pinkpastel">1. Residuos vecinos a 4–5 Å (esfera de contacto)</h3>
+            <p class="text-xs text-zinc-300">
+              Una mutación no actúa en el vacío: si reemplazás un residuo pequeño por uno voluminoso (como Gly &rarr; Trp) o cambiás carga/polaridad dentro de un radio de 4–5 Å, podés generar choques estéricos, romper puentes de hidrógeno o alterar redes de interacciones en el núcleo hidrofóbico.
+            </p>
+          </div>
+
+          <div class="bg-elevated/80 border border-zinc-800 rounded-xl p-4 space-y-1.5">
+            <h3 class="font-bold text-white">2. Confianza pLDDT en modelos de AlphaFold</h3>
+            <p class="text-xs text-zinc-300">
+              Cuando la estructura proviene de AlphaFold (en ausencia de un PDB experimental), los valores de B-factor almacenan el puntaje <span class="font-mono text-pinksoft">pLDDT</span> (0–100). Regiones con pLDDT &lt; 50 suelen ser intrínsecamente desordenadas o flexibles, por lo que conviene interpretar con cautela distancias exactas en zonas flexibles.
+            </p>
+          </div>
+
+          <div class="bg-elevated/80 border border-zinc-800 rounded-xl p-4 space-y-1.5">
+            <h3 class="font-bold text-white">3. Contexto de estructura secundaria (&alpha;-hélice, &beta;-lámina, loop)</h3>
+            <p class="text-xs text-zinc-300">
+              Introducir residuos como la prolina (<em>helix breaker</em>) o modificar residuos conservados en hélices/láminas puede desestabilizar el plegamiento local o modificar la orientación de cadenas laterales expuestas al solvente.
+            </p>
+          </div>
+
+          <div class="bg-elevated/80 border border-zinc-800 rounded-xl p-4 space-y-1.5">
+            <h3 class="font-bold text-cyan-300">4. Proximidad al sitio activo o de unión</h3>
+            <p class="text-xs text-zinc-300">
+              Comparar la posición de la variante con los sitios activos o de unión a cofactores/ligandos (marcados en cian en HannahLab 3D) ayuda a distinguir efectos catalíticos directos de cambios alostéricos o de estabilidad.
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <div class="pt-4 border-t border-zinc-800 flex items-center justify-between text-xs text-zinc-400">
+        <span>Listo para publicar en GitHub Pages como <code class="font-mono text-pinkpastel">index.html</code></span>
+        <button id="done-rec-drawer-btn" type="button" class="px-4 py-2 rounded-xl font-bold bg-pinkpastel text-zinc-950 hover:bg-pinksoft transition cursor-pointer">
+          Entendido
+        </button>
+      </div>
+    </aside>
+  </div>
+
+  <!-- Footer -->
+  <footer class="border-t border-zinc-900 bg-surface/60 py-4 px-4 text-center text-xs text-zinc-500">
+    HannahLab 3D &bull; Datos en vivo de UniProt REST API, AlphaFold DB y RCSB PDB &bull; Visualización con 3Dmol.js
+  </footer>
+
+  <script>
+    /**
+     * Amino acid metadata dictionary: 1-letter -> { three, name, prop, category }
+     */
+    const AA_INFO = {
+      A: { three: 'Ala', name: 'Alanina', prop: 'No polar / Alifático', category: 'nonpolar' },
+      R: { three: 'Arg', name: 'Arginina', prop: 'Cargada (+) / Básica', category: 'charged' },
+      N: { three: 'Asn', name: 'Asparragina', prop: 'Polar sin carga', category: 'polar' },
+      D: { three: 'Asp', name: 'Aspartato', prop: 'Cargada (-) / Ácida', category: 'charged' },
+      C: { three: 'Cys', name: 'Cisteína', prop: 'Polar / Tiol (disulfuro)', category: 'polar' },
+      Q: { three: 'Gln', name: 'Glutamina', prop: 'Polar sin carga', category: 'polar' },
+      E: { three: 'Glu', name: 'Glutamato', prop: 'Cargada (-) / Ácida', category: 'charged' },
+      G: { three: 'Gly', name: 'Glicina', prop: 'No polar / Pequeña', category: 'nonpolar' },
+      H: { three: 'His', name: 'Histidina', prop: 'Aromática / Básica débil', category: 'aromatic' },
+      I: { three: 'Ile', name: 'Isoleucina', prop: 'No polar / Alifático', category: 'nonpolar' },
+      L: { three: 'Leu', name: 'Leucina', prop: 'No polar / Alifático', category: 'nonpolar' },
+      K: { three: 'Lys', name: 'Lisina', prop: 'Cargada (+) / Básica', category: 'charged' },
+      M: { three: 'Met', name: 'Metionina', prop: 'No polar / Azufrada', category: 'nonpolar' },
+      F: { three: 'Phe', name: 'Fenilalanina', prop: 'No polar / Aromática', category: 'aromatic' },
+      P: { three: 'Pro', name: 'Prolina', prop: 'Rígida / Cíclica', category: 'nonpolar' },
+      S: { three: 'Ser', name: 'Serina', prop: 'Polar / Hidroxilo', category: 'polar' },
+      T: { three: 'Thr', name: 'Treonina', prop: 'Polar / Hidroxilo', category: 'polar' },
+      W: { three: 'Trp', name: 'Triptófano', prop: 'Aromática / Voluminosa', category: 'aromatic' },
+      Y: { three: 'Tyr', name: 'Tirosina', prop: 'Aromática / Polar', category: 'aromatic' },
+      V: { three: 'Val', name: 'Valina', prop: 'No polar / Alifático', category: 'nonpolar' },
+      '*': { three: 'STOP', name: 'Codón de parada', prop: 'Terminación truncada', category: 'stop' }
+    };
+
+    /**
+     * Application state
+     */
+    const state = {
+      uniprotId: 'P01116',
+      proteinData: null,
+      allVariants: [],
+      filteredVariants: [],
+      selectedVariantIndex: -1,
+      activeSites: [],
+      structurePdbText: null,
+      structureFormat: 'pdb',
+      structureSourceLabel: '',
+      viewer: null,
+      isSpinning: false
+    };
+
+    // DOM references
+    const els = {
+      uniprotInput: document.getElementById('uniprot-input'),
+      mutationFilterInput: document.getElementById('mutation-filter-input'),
+      onlyDiseaseCheckbox: document.getElementById('only-disease-checkbox'),
+      analyzeBtn: document.getElementById('analyze-btn'),
+      analyzeSpinner: document.getElementById('analyze-spinner'),
+      statusBanner: document.getElementById('status-banner'),
+      summaryCard: document.getElementById('protein-summary-card'),
+      metaProteinName: document.getElementById('meta-protein-name'),
+      metaGeneAcc: document.getElementById('meta-gene-acc'),
+      metaOrganism: document.getElementById('meta-organism'),
+      metaLength: document.getElementById('meta-length'),
+      metaStructureSource: document.getElementById('meta-structure-source'),
+      metaStructureDetail: document.getElementById('meta-structure-detail'),
+      metaVariantsCount: document.getElementById('meta-variants-count'),
+      metaActiveSitesCount: document.getElementById('meta-active-sites-count'),
+      metaDiseasesContainer: document.getElementById('meta-diseases-container'),
+      metaDiseasesList: document.getElementById('meta-diseases-list'),
+      filteredCountBadge: document.getElementById('filtered-count-badge'),
+      mutationsList: document.getElementById('mutations-list'),
+      spotlightClinicalBadge: document.getElementById('spotlight-clinical-badge'),
+      spotlightWt: document.getElementById('spotlight-wt'),
+      spotlightWtProp: document.getElementById('spotlight-wt-prop'),
+      spotlightPos: document.getElementById('spotlight-pos'),
+      spotlightNotation: document.getElementById('spotlight-notation'),
+      spotlightMut: document.getElementById('spotlight-mut'),
+      spotlightMutProp: document.getElementById('spotlight-mut-prop'),
+      spotlightDesc: document.getElementById('spotlight-desc'),
+      repStyleSelect: document.getElementById('rep-style-select'),
+      toggleActiveSites: document.getElementById('toggle-active-sites'),
+      toggleNeighbors: document.getElementById('toggle-neighbors'),
+      btnResetView: document.getElementById('btn-reset-view'),
+      btnToggleSpin: document.getElementById('btn-toggle-spin'),
+      btnSnapshot: document.getElementById('btn-snapshot'),
+      neighborsCount: document.getElementById('neighbors-count'),
+      neighborsList: document.getElementById('neighbors-list'),
+      recBackdrop: document.getElementById('rec-drawer-backdrop'),
+      openRecBtn: document.getElementById('open-rec-drawer-btn'),
+      closeRecBtn: document.getElementById('close-rec-drawer-btn'),
+      doneRecBtn: document.getElementById('done-rec-drawer-btn')
+    };
+
+    function showStatus(message, type = 'info') {
+      els.statusBanner.classList.remove('hidden');
+      const styles = {
+        info: 'bg-pinkpastel/10 border-pinkpastel/30 text-pinksoft',
+        error: 'bg-rose-950/70 border-rose-500/40 text-rose-200',
+        warning: 'bg-amber-950/60 border-amber-500/35 text-amber-200',
+        success: 'bg-emerald-950/50 border-emerald-500/35 text-emerald-200'
+      };
+      els.statusBanner.className = `rounded-xl px-4 py-3 text-xs sm:text-sm border ${styles[type] || styles.info}`;
+      els.statusBanner.textContent = message;
+    }
+
+    function hideStatus() {
+      els.statusBanner.classList.add('hidden');
+    }
+
+    function getAaDetails(code) {
+      if (!code || code === '?') {
+        return { three: '???', name: 'Desconocido', prop: 'No especificado', category: 'unknown' };
+      }
+      const clean = code.trim().toUpperCase();
+      if (clean.length > 1) {
+        return { three: clean.slice(0, 3), name: clean, prop: 'Inserción / Multi-aa', category: 'multi' };
+      }
+      return AA_INFO[clean] || { three: clean, name: `Residuo ${clean}`, prop: 'Propiedad no listada', category: 'other' };
+    }
+
+    /**
+     * Initialize 3Dmol viewer instance
+     */
+    function ensureViewer() {
+      if (!state.viewer && window.$3Dmol) {
+        const container = document.getElementById('viewer-3d');
+        state.viewer = window.$3Dmol.createViewer(container, {
+          backgroundColor: '0x09090b',
+          antialias: true
+        });
+      }
+      return state.viewer;
+    }
+
+    /**
+     * Fetch protein data from UniProt REST API
+     */
+    async function fetchUniProtData(accession) {
+      const res = await fetch(`https://rest.uniprot.org/uniprotkb/${encodeURIComponent(accession)}.json`);
+      if (!res.ok) {
+        throw new Error(`No se encontró la entrada en UniProt para "${accession}" (HTTP ${res.status}).`);
+      }
+      return await res.json();
+    }
+
+    /**
+     * Fetch 3D structure: tries AlphaFold DB API first, then falls back to RCSB PDB from UniProt xrefs
+     */
+    async function fetch3DStructure(accession, uniprotJson) {
+      // 1. Try AlphaFold DB prediction API
+      try {
+        const afRes = await fetch(`https://alphafold.ebi.ac.uk/api/prediction/${encodeURIComponent(accession)}`);
+        if (afRes.ok) {
+          const afList = await afRes.json();
+          if (Array.isArray(afList) && afList.length > 0) {
+            const entry = afList[0];
+            const modelUrl = entry.pdbUrl || entry.cifUrl;
+            const format = entry.pdbUrl ? 'pdb' : (entry.cifUrl ? 'cif' : 'pdb');
+            if (modelUrl) {
+              const structRes = await fetch(modelUrl);
+              if (structRes.ok) {
+                const text = await structRes.text();
+                return {
+                  text,
+                  format,
+                  sourceLabel: `AlphaFold DB (${entry.modelEntityId || 'AF-' + accession})`,
+                  detail: `pLDDT medio: ${entry.globalMetricScore ?? 'N/D'} · ${format.toUpperCase()}`
+                };
+              }
+            }
+          }
+        }
+      } catch (_) {
+        // Fallback to RCSB PDB below
+      }
+
+      // 2. Fallback to RCSB PDB cross-references in UniProt
+      const pdbXrefs = (uniprotJson.uniProtKBCrossReferences || []).filter(x => x.database === 'PDB');
+      if (pdbXrefs.length > 0) {
+        const pdbId = pdbXrefs[0].id.toUpperCase();
+        const pdbUrl = `https://files.rcsb.org/download/${encodeURIComponent(pdbId)}.pdb`;
+        const pdbRes = await fetch(pdbUrl);
+        if (pdbRes.ok) {
+          const text = await pdbRes.text();
+          return {
+            text,
+            format: 'pdb',
+            sourceLabel: `RCSB PDB (${pdbId})`,
+            detail: `Estructura experimental · ${pdbXrefs.length} estructura(s) en UniProt`
+          };
+        }
+      }
+
+      throw new Error('No se encontró estructura 3D disponible en AlphaFold DB ni en RCSB PDB para este código.');
+    }
+
+    /**
+     * Parse variants, active sites, and disease associations from UniProt JSON
+     */
+    function parseUniProtFeatures(data) {
+      const sequence = data.sequence?.value || '';
+      const proteinName =
+        data.proteinDescription?.recommendedName?.fullName?.value ||
+        data.proteinDescription?.submissionNames?.[0]?.fullName?.value ||
+        'Proteína sin nombre recomendado';
+      const geneName = data.genes?.[0]?.geneName?.value || 'Gen N/D';
+      const organism = data.organism?.scientificName || 'Organismo desconocido';
+
+      // Global disease associations from comments
+      const globalDiseases = [];
+      for (const comment of data.comments || []) {
+        if (comment.commentType === 'DISEASE' && comment.disease) {
+          globalDiseases.push({
+            name: comment.disease.diseaseId || 'Enfermedad asociada',
+            note: comment.note?.texts?.[0]?.value || ''
+          });
+        }
+      }
+
+      const activeSites = [];
+      const variants = [];
+
+      for (const feat of data.features || []) {
+        const start = feat.location?.start?.value;
+        const end = feat.location?.end?.value ?? start;
+        const desc = feat.description || '';
+
+        if (feat.type === 'Active site' || feat.type === 'Binding site') {
+          if (start) {
+            activeSites.push({
+              start,
+              end,
+              type: feat.type,
+              description: desc || feat.type
+            });
+          }
+        } else if (feat.type === 'Variant') {
+          if (!start) continue;
+          const wtFromSeq = sequence.slice(start - 1, end) || '?';
+          const altSeq = feat.alternatives?.[0]?.sequence || '?';
+
+          // Check clinical / disease association in feature description, diseases array, or global diseases
+          const featureDiseases = (feat.diseases || []).map(d => d.diseaseId || d.description).filter(Boolean);
+          const descLower = desc.toLowerCase();
+          const hasClinicalKeyword =
+            featureDiseases.length > 0 ||
+            /disease|cancer|carcinoma|syndrome|disorder|deficiency|tumor|tumour|pathogenic|clinical|mutation in|associated with/i.test(descLower);
+
+          const matchedGlobal = globalDiseases
+            .filter(gd => descLower.includes(gd.name.toLowerCase()))
+            .map(gd => gd.name);
+
+          const allClinicalTags = Array.from(new Set([...featureDiseases, ...matchedGlobal]));
+          const isDiseaseOrFunctional = hasClinicalKeyword || /loss of function|gain of function|alter|abolish|reduce|increase|decreas|impair|constitutive|activa/i.test(descLower);
+
+          const notation = `${wtFromSeq}${start === end ? start : `${start}-${end}`}${altSeq}`;
+
+          variants.push({
+            position: start,
+            endPosition: end,
+            wt: wtFromSeq,
+            mut: altSeq,
+            notation,
+            description: desc || 'Variante anotada en UniProt sin descripción textual adicional.',
+            isDisease: hasClinicalKeyword,
+            isFunctionalChange: isDiseaseOrFunctional,
+            clinicalTags: allClinicalTags
+          });
+        }
+      }
+
+      return {
+        accession: data.primaryAccession || state.uniprotId,
+        proteinName,
+        geneName,
+        organism,
+        length: sequence.length,
+        globalDiseases,
+        activeSites,
+        variants
+      };
+    }
+
+    /**
+     * Render metadata summary header
+     */
+    function renderMetadata() {
+      const p = state.proteinData;
+      if (!p) return;
+
+      els.summaryCard.classList.remove('hidden');
+      els.metaProteinName.textContent = p.proteinName;
+      els.metaGeneAcc.textContent = `${p.accession} · Gen: ${p.geneName}`;
+      els.metaOrganism.textContent = p.organism;
+      els.metaLength.textContent = `Secuencia: ${p.length} aminoácidos`;
+      els.metaStructureSource.textContent = state.structureSourceLabel || 'Estructura cargada';
+      els.metaStructureDetail.textContent = state.structureDetail || '';
+      els.metaVariantsCount.textContent = `${p.variants.length} variantes anotadas`;
+      els.metaActiveSitesCount.textContent = `${p.activeSites.length} sitios activos / unión`;
+
+      if (p.globalDiseases.length > 0) {
+        els.metaDiseasesContainer.classList.remove('hidden');
+        els.metaDiseasesList.innerHTML = p.globalDiseases
+          .map(d => `<span class="px-2.5 py-0.5 rounded-full text-xs bg-pinkpastel/15 text-pinksoft border border-pinkpastel/35">${escapeHtml(d.name)}</span>`)
+          .join('');
+      } else {
+        els.metaDiseasesContainer.classList.add('hidden');
+        els.metaDiseasesList.innerHTML = '';
+      }
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    /**
+     * Apply text filter & clinical checkbox to variants list
+     */
+    function applyMutationFilters() {
+      const query = (els.mutationFilterInput.value || '').trim().toLowerCase();
+      const onlyDisease = els.onlyDiseaseCheckbox.checked;
+
+      state.filteredVariants = state.allVariants.filter(v => {
+        if (onlyDisease && !v.isDisease) return false;
+        if (!query) return true;
+        const haystack = `${v.notation} ${v.position} ${v.wt} ${v.mut} ${v.description} ${v.clinicalTags.join(' ')}`.toLowerCase();
+        return haystack.includes(query);
+      });
+
+      els.filteredCountBadge.textContent = `${state.filteredVariants.length} mut.`;
+      renderMutationsList();
+
+      if (state.filteredVariants.length > 0) {
+        selectMutation(0);
+      } else {
+        state.selectedVariantIndex = -1;
+        updateSpotlight(null);
+        render3DStructure(null);
+      }
+    }
+
+    /**
+     * Render clickable list of mutations
+     */
+    function renderMutationsList() {
+      if (state.filteredVariants.length === 0) {
+        els.mutationsList.innerHTML = `
+          <div class="text-center py-8 px-4 rounded-xl bg-obsidian border border-zinc-800/80 text-xs text-zinc-400">
+            No hay mutaciones que coincidan con el filtro actual.
+          </div>
+        `;
+        return;
+      }
+
+      els.mutationsList.innerHTML = state.filteredVariants
+        .map((v, idx) => {
+          const wtInfo = getAaDetails(v.wt);
+          const mutInfo = getAaDetails(v.mut);
+          const isSelected = idx === state.selectedVariantIndex;
+
+          const badgeHtml = v.isDisease
+            ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-pinkbright/20 text-pinksoft border border-pinkpastel/40">Enfermedad / Clínica</span>`
+            : v.isFunctionalChange
+              ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-pinkpastel/10 text-pinkpastel border border-pinkpastel/25">Cambio funcional</span>`
+              : `<span class="px-2 py-0.5 rounded-full text-[10px] font-medium bg-zinc-800 text-zinc-400 border border-zinc-700">Variante</span>`;
+
+          return `
+            <button
+              type="button"
+              data-mut-index="${idx}"
+              class="mut-row-btn w-full text-left rounded-xl p-3 border transition cursor-pointer ${
+                isSelected
+                  ? 'bg-pinkpastel/15 border-pinkbright shadow-sm shadow-pinkbright/15'
+                  : 'bg-obsidian hover:bg-elevated border-zinc-800/90 hover:border-pinkpastel/35'
+              }"
+            >
+              <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2">
+                  <span class="font-mono text-sm font-bold ${isSelected ? 'text-pinkpastel' : 'text-white'}">${escapeHtml(v.notation)}</span>
+                  <span class="text-xs text-zinc-400 font-mono">Pos ${v.position}</span>
+                </div>
+                ${badgeHtml}
+              </div>
+              <p class="text-[11px] text-zinc-400 font-mono mt-1">
+                ${escapeHtml(wtInfo.three)} (${wtInfo.prop}) &rarr; ${escapeHtml(mutInfo.three)} (${mutInfo.prop})
+              </p>
+              <p class="text-xs text-zinc-300 line-clamp-2 mt-1">${escapeHtml(v.description)}</p>
+            </button>
+          `;
+        })
+        .join('');
+
+      document.querySelectorAll('.mut-row-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const idx = Number(btn.getAttribute('data-mut-index'));
+          selectMutation(idx);
+        });
+      });
+    }
+
+    /**
+     * Update spotlight card for a selected mutation
+     */
+    function updateSpotlight(variant) {
+      if (!variant) {
+        els.spotlightClinicalBadge.textContent = 'Sin mutación';
+        els.spotlightClinicalBadge.className = 'px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-zinc-800 text-zinc-400 border border-zinc-700';
+        els.spotlightWt.textContent = '—';
+        els.spotlightWtProp.textContent = '—';
+        els.spotlightPos.textContent = '—';
+        els.spotlightNotation.textContent = '—';
+        els.spotlightMut.textContent = '—';
+        els.spotlightMutProp.textContent = '—';
+        els.spotlightDesc.textContent = 'No hay ninguna mutación seleccionada para comparar.';
+        return;
+      }
+
+      const wtInfo = getAaDetails(variant.wt);
+      const mutInfo = getAaDetails(variant.mut);
+
+      els.spotlightWt.textContent = `${variant.wt} · ${wtInfo.three}`;
+      els.spotlightWtProp.textContent = `${wtInfo.name} (${wtInfo.prop})`;
+      els.spotlightPos.textContent = variant.endPosition && variant.endPosition !== variant.position
+        ? `${variant.position}-${variant.endPosition}`
+        : `${variant.position}`;
+      els.spotlightNotation.textContent = variant.notation;
+      els.spotlightMut.textContent = `${variant.mut} · ${mutInfo.three}`;
+      els.spotlightMutProp.textContent = `${mutInfo.name} (${mutInfo.prop})`;
+
+      if (variant.isDisease) {
+        els.spotlightClinicalBadge.textContent = 'Asociada a enfermedad / clínica';
+        els.spotlightClinicalBadge.className = 'px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-pinkbright/25 text-pinksoft border border-pinkbright/50';
+      } else if (variant.isFunctionalChange) {
+        els.spotlightClinicalBadge.textContent = 'Impacto funcional anotado';
+        els.spotlightClinicalBadge.className = 'px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-pinkpastel/15 text-pinkpastel border border-pinkpastel/40';
+      } else {
+        els.spotlightClinicalBadge.textContent = 'Variante sin enfermedad anotada';
+        els.spotlightClinicalBadge.className = 'px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-zinc-800 text-zinc-300 border border-zinc-700';
+      }
+
+      const tagsText = variant.clinicalTags.length > 0
+        ? ` [Entidades: ${variant.clinicalTags.join(', ')}]`
+        : '';
+      els.spotlightDesc.textContent = `${variant.description}${tagsText}`;
+    }
+
+    /**
+     * Select a mutation by index in filteredVariants and focus 3D viewer
+     */
+    function selectMutation(idx) {
+      if (idx < 0 || idx >= state.filteredVariants.length) return;
+      state.selectedVariantIndex = idx;
+      const variant = state.filteredVariants[idx];
+      renderMutationsList();
+      updateSpotlight(variant);
+      render3DStructure(variant);
+    }
+
+    /**
+     * Compute neighboring residues within 5 Å of target residue sequence number
+     */
+    function computeNeighboringResidues(model, targetResi, radius = 5.0) {
+      if (!model || !targetResi) return [];
+      const atoms = model.selectedAtoms({ resi: targetResi });
+      if (!atoms || atoms.length === 0) return [];
+
+      const allAtoms = model.selectedAtoms({});
+      const neighborsMap = new Map();
+
+      for (const targetAtom of atoms) {
+        for (const candidate of allAtoms) {
+          if (candidate.resi === targetResi && candidate.chain === targetAtom.chain) continue;
+          const dx = candidate.x - targetAtom.x;
+          const dy = candidate.y - targetAtom.y;
+          const dz = candidate.z - targetAtom.z;
+          const dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
+          if (dist <= radius) {
+            const key = `${candidate.chain || 'A'}:${candidate.resi}`;
+            const prev = neighborsMap.get(key);
+            if (!prev || dist < prev.dist) {
+              neighborsMap.set(key, {
+                chain: candidate.chain || 'A',
+                resi: candidate.resi,
+                resn: candidate.resn,
+                dist
+              });
+            }
+          }
+        }
+      }
+
+      return Array.from(neighborsMap.values()).sort((a, b) => a.dist - b.dist).slice(0, 18);
+    }
+
+    /**
+     * Render 3D structure in 3Dmol.js and highlight selected mutation, active sites, and neighbors
+     */
+    function render3DStructure(selectedVariant) {
+      const viewer = ensureViewer();
+      if (!viewer || !state.structurePdbText) return;
+
+      viewer.clear();
+      const model = viewer.addModel(state.structurePdbText, state.structureFormat);
+
+      const repStyle = els.repStyleSelect.value || 'cartoon';
+      const baseStyle = {};
+      if (repStyle === 'cartoon') {
+        baseStyle.cartoon = { color: '#52525b', opacity: 0.9 };
+      } else if (repStyle === 'surface') {
+        baseStyle.cartoon = { color: '#3f3f46', opacity: 0.55 };
+        baseStyle.surface = { color: '#3f3f46', opacity: 0.42 };
+      } else if (repStyle === 'stick') {
+        baseStyle.stick = { color: '#71717a', radius: 0.14 };
+      } else if (repStyle === 'sphere') {
+        baseStyle.sphere = { color: '#71717a', scale: 0.25 };
+      }
+
+      viewer.setStyle({}, baseStyle);
+
+      // Highlight active / binding sites in cyan
+      if (els.toggleActiveSites.checked && state.activeSites.length > 0) {
+        const activeResis = [];
+        for (const site of state.activeSites) {
+          for (let r = site.start; r <= site.end; r++) {
+            activeResis.push(r);
+          }
+        }
+        if (activeResis.length > 0) {
+          viewer.addStyle(
+            { resi: activeResis },
+            {
+              cartoon: { color: '#22d3ee' },
+              stick: { color: '#22d3ee', radius: 0.22 }
+            }
+          );
+        }
+      }
+
+      // Highlight selected mutation and surrounding 5 Å residues
+      let neighborResis = [];
+      if (selectedVariant && selectedVariant.position) {
+        const targetResi = selectedVariant.position;
+        neighborResis = computeNeighboringResidues(model, targetResi, 5.0);
+
+        if (els.toggleNeighbors.checked && neighborResis.length > 0) {
+          viewer.addStyle(
+            { resi: neighborResis.map(n => n.resi) },
+            {
+              stick: { color: '#f9a8d4', radius: 0.16, opacity: 0.85 }
+            }
+          );
+        }
+
+        // Highlight mutated residue prominently in hot pastel pink
+        viewer.addStyle(
+          { resi: targetResi },
+          {
+            cartoon: { color: '#f472b6' },
+            stick: { color: '#f472b6', radius: 0.34 },
+            sphere: { color: '#f472b6', scale: 0.42 }
+          }
+        );
+
+        const targetAtoms = model.selectedAtoms({ resi: targetResi });
+        if (targetAtoms && targetAtoms.length > 0) {
+          viewer.zoomTo({ resi: targetResi }, 750);
+          viewer.addLabel(`${selectedVariant.notation}`, {
+            position: { x: targetAtoms[0].x, y: targetAtoms[0].y, z: targetAtoms[0].z },
+            backgroundColor: '#18181b',
+            fontColor: '#fbcfe8',
+            borderColor: '#f472b6',
+            fontSize: 12,
+            showBackground: true
+          });
+        } else {
+          viewer.zoomTo();
+        }
+      } else {
+        viewer.zoomTo();
+      }
+
+      viewer.setSpin(state.isSpinning);
+      viewer.render();
+
+      // Update neighbor residues list UI
+      if (!selectedVariant) {
+        els.neighborsCount.textContent = '0 residuos';
+        els.neighborsList.innerHTML = '<span class="text-zinc-500 font-sans">Seleccioná una mutación para inspeccionar su entorno.</span>';
+      } else if (neighborResis.length === 0) {
+        els.neighborsCount.textContent = 'No en modelo';
+        els.neighborsList.innerHTML = `<span class="text-zinc-400 font-sans">El residuo ${selectedVariant.position} no está presente en las coordenadas de este modelo 3D.</span>`;
+      } else {
+        els.neighborsCount.textContent = `${neighborResis.length} residuos`;
+        els.neighborsList.innerHTML = neighborResis
+          .map(n => `<span class="px-2 py-0.5 rounded-md bg-elevated border border-pinkpastel/25 text-pinksoft">${escapeHtml(n.resn)}${n.resi} (${n.dist.toFixed(1)} Å)</span>`)
+          .join('');
+      }
+    }
+
+    /**
+     * Main orchestrator: fetch UniProt + 3D structure and render everything
+     */
+    async function runExploration(rawId) {
+      const accession = (rawId || '').trim().toUpperCase();
+      if (!accession) {
+        showStatus('Ingresá un código UniProt válido (por ejemplo P01116, P04637 o P69905).', 'warning');
+        return;
+      }
+
+      state.uniprotId = accession;
+      els.analyzeBtn.disabled = true;
+      els.analyzeSpinner.classList.remove('hidden');
+      showStatus(`Consultando UniProt y estructura 3D para ${accession}...`, 'info');
+
+      try {
+        const uniprotJson = await fetchUniProtData(accession);
+        const parsed = parseUniProtFeatures(uniprotJson);
+        const structData = await fetch3DStructure(accession, uniprotJson);
+
+        state.proteinData = parsed;
+        state.allVariants = parsed.variants;
+        state.activeSites = parsed.activeSites;
+        state.structurePdbText = structData.text;
+        state.structureFormat = structData.format;
+        state.structureSourceLabel = structData.sourceLabel;
+        state.structureDetail = structData.detail;
+
+        renderMetadata();
+        applyMutationFilters();
+
+        if (parsed.variants.length === 0) {
+          showStatus(`${parsed.proteinName} (${accession}) cargada en 3D, pero no tiene variantes puntuales anotadas en UniProt.`, 'warning');
+        } else {
+          showStatus(`Listo: ${parsed.proteinName} (${accession}) cargada desde ${structData.sourceLabel} con ${parsed.variants.length} mutaciones.`, 'success');
+        }
+      } catch (err) {
+        showStatus(err.message || 'Ocurrió un error al consultar los datos de la proteína.', 'error');
+      } finally {
+        els.analyzeBtn.disabled = false;
+        els.analyzeSpinner.classList.add('hidden');
+      }
+    }
+
+    // Event listeners
+    els.analyzeBtn.addEventListener('click', () => runExploration(els.uniprotInput.value));
+    els.uniprotInput.addEventListener('keydown', e => {
+      if (e.key === 'Enter') runExploration(els.uniprotInput.value);
+    });
+
+    document.querySelectorAll('.preset-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const code = btn.getAttribute('data-uniprot');
+        els.uniprotInput.value = code;
+        runExploration(code);
+      });
+    });
+
+    els.mutationFilterInput.addEventListener('input', applyMutationFilters);
+    els.onlyDiseaseCheckbox.addEventListener('change', applyMutationFilters);
+
+    els.repStyleSelect.addEventListener('change', () => {
+      const current = state.filteredVariants[state.selectedVariantIndex] || null;
+      render3DStructure(current);
+    });
+
+    els.toggleActiveSites.addEventListener('change', () => {
+      const current = state.filteredVariants[state.selectedVariantIndex] || null;
+      render3DStructure(current);
+    });
+
+    els.toggleNeighbors.addEventListener('change', () => {
+      const current = state.filteredVariants[state.selectedVariantIndex] || null;
+      render3DStructure(current);
+    });
+
+    els.btnResetView.addEventListener('click', () => {
+      if (!state.viewer) return;
+      state.viewer.zoomTo();
+      state.viewer.render();
+    });
+
+    els.btnToggleSpin.addEventListener('click', () => {
+      state.isSpinning = !state.isSpinning;
+      els.btnToggleSpin.textContent = `Rotar: ${state.isSpinning ? 'ON' : 'OFF'}`;
+      if (state.viewer) {
+        state.viewer.setSpin(state.isSpinning);
+        state.viewer.render();
+      }
+    });
+
+    els.btnSnapshot.addEventListener('click', () => {
+      if (!state.viewer) return;
+      try {
+        const uri = state.viewer.pngURI();
+        const link = document.createElement('a');
+        link.href = uri;
+        link.download = `HannahLab3D_${state.uniprotId}.png`;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+      } catch (_) {
+        showStatus('No se pudo exportar la captura PNG en este navegador.', 'warning');
+      }
+    });
+
+    // Drawer controls
+    function toggleDrawer(open) {
+      els.recBackdrop.classList.toggle('hidden', !open);
+    }
+    els.openRecBtn.addEventListener('click', () => toggleDrawer(true));
+    els.closeRecBtn.addEventListener('click', () => toggleDrawer(false));
+    els.doneRecBtn.addEventListener('click', () => toggleDrawer(false));
+    els.recBackdrop.addEventListener('click', e => {
+      if (e.target === els.recBackdrop) toggleDrawer(false);
+    });
+
+    // Initial load
+    window.addEventListener('DOMContentLoaded', () => {
+      ensureViewer();
+      runExploration('P01116');
+    });
+  </script>
+</body>
+</html>
